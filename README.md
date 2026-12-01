@@ -11,8 +11,11 @@
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 <p align="center">
-  <img src="docs/screenshots/car-now.png" width="49%" alt="Araç ekranı: anlık durum, saat ve grafik">
-  <img src="docs/screenshots/car-forecast.png" width="49%" alt="Araç ekranı: tahmin">
+  <img src="docs/screenshots/car-now.png" width="70%" alt="Araç ekranı: anlık durum, saat ve grafik">
+</p>
+
+<p align="center">
+  <a href="https://github.com/cafercan/IstanbulTrafik/releases/latest"><b>⬇ APK'yı indir (son sürüm)</b></a>
 </p>
 
 ## Özellikler
@@ -31,13 +34,24 @@ Ekranın sağında, Android Auto'nun bilgi panelinin yanında, büyük bir göst
 
 Aynı bilgiler tek kaydırılabilir sayfada: büyük yaka göstergeleri, son 4 saat + tahmin grafiği, tahmin ve istatistik metinleri, 24 saatlik günlük grafik.
 
-<p align="center">
-  <img src="docs/screenshots/phone-now.png" width="45%" alt="Telefon: anlık durum ve tahmin">
-  <img src="docs/screenshots/car-stats.png" width="53%" alt="Araç ekranı: istatistik">
-</p>
-<p align="center">
-  <img src="docs/screenshots/phone-day.png" width="60%" alt="Telefon: bugün ve normal gün">
-</p>
+## Ekran görüntüleri
+
+### Araç ekranı (Android Auto)
+
+Solda Android Auto'nun bilgi paneli, sağda uygulamanın büyük gösterge alanı. Görüntüler Android Auto masaüstü emülatöründen (1280×720) alındı. Navigasyon kartı gizlilik için kırpıldı.
+
+| Ana ekran | Tahmin | İstatistik |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/car-now.png" alt="Ana ekran"> | <img src="docs/screenshots/car-forecast.png" alt="Tahmin ekranı"> | <img src="docs/screenshots/car-stats.png" alt="İstatistik ekranı"> |
+| Saat, iki yakanın yüzdesi ve eğilimi, son 3 saat + 3 saatlik tahmin | 30 dk / 1 saat / 2 saat sonrası, tahmin grafiği | Bugün, normal, dün, zirve; 24 saatlik grafik |
+
+### Telefon
+
+| Anlık durum ve tahmin | İstatistik ve günlük grafik |
+|:---:|:---:|
+| <img src="docs/screenshots/phone-now.png" width="360" alt="Telefon: anlık durum ve tahmin"> | <img src="docs/screenshots/phone-day.png" width="360" alt="Telefon: istatistik ve günlük grafik"> |
+
+Grafikte düz çizgiler ölçülen değerler, kesikli çizgiler tahmin, noktalı çizgi normal gündür. Arka plandaki renk bantları seviyeleri gösterir.
 
 ## Nasıl çalışır
 
@@ -83,12 +97,20 @@ Xiaomi (HyperOS, Android 16) üzerinde ölçülmüştür:
 
 ## Kurulum
 
-### Gereksinimler
+### Hazır APK
+
+[Releases](https://github.com/cafercan/IstanbulTrafik/releases/latest) sayfasından `IstanbulTrafik-vX.Y.Z.apk` dosyasını indirip telefona kurun. Telefon, bilinmeyen kaynaklardan yükleme için bir kez izin isteyebilir. Ardından aşağıdaki [Android Auto'da görünür yapmak](#android-autoda-görünür-yapmak) adımlarını uygulayın.
+
+APK, Android SDK'nın hata ayıklama anahtarıyla imzalıdır. Kişisel kullanım için uygundur, Play Store'da yayınlanmamıştır. Kaynaktan derlediğiniz sürümle üzerine kurulabilir.
+
+### Kaynaktan derleme
+
+#### Gereksinimler
 
 - Android 10+ (minSdk 29) telefon ve Android Auto
 - Derlemek için: JDK 17+, Android SDK (compileSdk 36), Gradle 9.7
 
-### Derleme ve yükleme
+#### Derleme ve yükleme
 
 ```bash
 git clone https://github.com/cafercan/IstanbulTrafik.git
