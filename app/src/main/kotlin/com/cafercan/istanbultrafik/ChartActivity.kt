@@ -31,9 +31,31 @@ class ChartActivity : Activity() {
         val start = intent.getLongExtra(EXTRA_START, 0)
         val end = intent.getLongExtra(EXTRA_END, 0)
         view = ChartView(this, TrafficRepository.state, start, end, intent.getStringExtra(EXTRA_TITLE) ?: "")
-        view.fitsSystemWindows = true
         view.contentDescription = "Trafik grafiği"
-        setContentView(view)
+        val dp = resources.displayMetrics.density
+        // Close button: a round "✕" in the top-right corner (the back gesture works too).
+        val close = android.widget.TextView(this).apply {
+            text = "✕"
+            textSize = 22f
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = android.view.Gravity.CENTER
+            contentDescription = "Kapat"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xCC333333.toInt())
+            }
+            setOnClickListener { finish() }
+        }
+        val root = android.widget.FrameLayout(this).apply {
+            fitsSystemWindows = true
+            setBackgroundColor(0xFF121212.toInt())
+            addView(view)
+            addView(close, android.widget.FrameLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt(),
+                android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                setMargins(0, (8 * dp).toInt(), (12 * dp).toInt(), 0)
+            })
+        }
+        setContentView(root)
     }
 
     override fun onResume() {

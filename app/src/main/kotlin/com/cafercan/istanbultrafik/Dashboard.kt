@@ -22,7 +22,7 @@ val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm").withZone(Traf
 
 fun hhmm(t: Long): String = HHMM.format(Instant.ofEpochMilli(t))
 
-/** Bitmaps for the phone screen and the car pane image. */
+/** Phone bitmaps and the car surface drawing. */
 object Dashboard {
 
     private class Style(
@@ -30,17 +30,8 @@ object Dashboard {
         val legendRows: Int, val pad: RectF,
     )
 
-    // Android Auto draws the pane image at roughly 200 px; 512 keeps it sharp on
-    // high-density screens without sending a large bitmap to the host every minute.
-    private const val CAR_SIZE = 512
-    private const val CAR_LAYOUT = 640f
-
     private val PHONE = Style(26f, 28f, 6f, 1, 1, RectF(70f, 70f, 30f, 60f))
     private val PHONE_DAY = Style(26f, 28f, 5f, 3, 1, RectF(70f, 70f, 30f, 60f))
-    // Car styles are laid out for 640 px and scaled down to CAR_SIZE.
-    private val CAR = Style(38f, 34f, 12f, 1, 2, RectF(78f, 118f, 24f, 62f))
-    private val CAR_DAY = Style(38f, 34f, 9f, 6, 2, RectF(78f, 118f, 24f, 62f))
-
     private fun nowOf(s: TrafficState) = s.current?.at ?: s.checkedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
 
     /** Phone: big two-side readout with the near-term chart (past 4 h + forecast) below. */
@@ -69,27 +60,6 @@ object Dashboard {
         c.drawColor(BG)
         val d0 = startOfDay(nowOf(s))
         chart(c, RectF(0f, 0f, w.toFloat(), h.toFloat()), s, d0, d0 + DAY, PHONE_DAY, "Bugün")
-        return bmp
-    }
-
-    /** Car: Android Auto shows the pane image small and cropped to a square. */
-    fun renderCarChart(s: TrafficState, size: Int = CAR_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(BG)
-        c.scale(size / CAR_LAYOUT, size / CAR_LAYOUT)
-        val now = nowOf(s)
-        chart(c, RectF(0f, 0f, CAR_LAYOUT, CAR_LAYOUT), s, now - 2 * HOUR, now + 2 * HOUR, CAR, null)
-        return bmp
-    }
-
-    fun renderCarDay(s: TrafficState, size: Int = CAR_SIZE): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(BG)
-        c.scale(size / CAR_LAYOUT, size / CAR_LAYOUT)
-        val d0 = startOfDay(nowOf(s))
-        chart(c, RectF(0f, 0f, CAR_LAYOUT, CAR_LAYOUT), s, d0, d0 + DAY, CAR_DAY, null)
         return bmp
     }
 
@@ -137,16 +107,6 @@ object Dashboard {
 
     enum class SurfaceMode { NOW, FORECAST, STATS }
 
-    /** Large clock at the top right of the chart, on screens whose top row has no room for it. */
-    private fun cornerClock(c: Canvas, box: RectF, font: Float) {
-        val p = text(font * 1.8f, Color.WHITE, true).apply { textAlign = Paint.Align.RIGHT }
-        val bg = Paint().apply { color = BG }
-        val t = HHMM.format(Instant.ofEpochMilli(System.currentTimeMillis()))
-        val tw = p.measureText(t)
-        c.drawRect(box.right - tw - font * 1.4f, box.top, box.right, box.top + font * 2.4f, bg)
-        c.drawText(t, box.right - font * 0.8f, box.top + font * 1.9f, p)
-    }
-
     /**
      * Car map surface (weather-category apps may draw here), laid out inside [area], the
      * part not covered by Android Auto's content panel. In split screen that part is
@@ -160,7 +120,8 @@ object Dashboard {
         val now = nowOf(s)
         val r = s.current
         val ins = s.insights
-        val narrow = w < h * 1.2f
+        // Narrow = the split-screen strip beside a content panel; a near-square area keeps the side-by-side layout.
+        val narrow = w < h * 0.9f
         val font = (minOf(h * 0.036f, w * 0.05f)).coerceAtLeast(14f)
         val style = { step: Int -> Style(font, font, minOf(h, w) * 0.012f, step, 1,
             RectF(font * 2.2f, 0f, font * 0.8f, font * 1.9f)) }
@@ -223,7 +184,6 @@ object Dashboard {
             }
             val bottom = RectF(area.left, area.top + topH, area.right, area.bottom)
             chart(c, bottom, s, start, end, style(1), title)
-            if (mode != SurfaceMode.NOW) cornerClock(c, bottom, font)
         }
     }
 
@@ -258,13 +218,16 @@ object Dashboard {
                 chart(c, RectF(area.left, chartTop, area.right, area.bottom), s, start, end, st, title)
             }
         } else {
-            val cardsW = w * 0.46f
-            val f = minOf(cardsW * 0.058f, (h - margin * 2) / cardsHeight(1f)).coerceAtLeast(10f)
-            val top = area.top + (h - cardsHeight(f)) / 2
+            // Left column: clock, then the cards as large as width and height allow.
+            // Bars need length more than big text, so statistics get a wider, smaller-type column.
+            val cardsW = w * (if (forecast) 0.54f else 0.6f)
+            val clockH = h * 0.17f
+            bigClock(c, RectF(area.left, area.top, area.left + cardsW, area.top + clockH))
+            val avail = h - clockH - margin
+            val f = minOf((cardsW - margin * 2) * (if (forecast) 0.072f else 0.054f), avail / cardsHeight(1f)).coerceAtLeast(10f)
+            val top = area.top + clockH + (avail - cardsHeight(f)) / 2
             drawCards(RectF(area.left + margin, top, area.left + cardsW - margin, top + cardsHeight(f)), f)
-            val right = RectF(area.left + cardsW, area.top, area.right, area.bottom)
-            chart(c, right, s, start, end, st, title)
-            cornerClock(c, right, st.font)
+            chart(c, RectF(area.left + cardsW, area.top, area.right, area.bottom), s, start, end, st, title)
         }
     }
 
@@ -419,20 +382,6 @@ object Dashboard {
         c.drawPath(path, p)
         if (pts.size == 1) {
             c.drawCircle(x(pts[0].t), y(pts[0].v), width, p.apply { style = Paint.Style.FILL })
-        }
-    }
-
-    private val dots = HashMap<Int, Bitmap>()
-
-    /** Small filled circle in the level colour, for list rows (one cached bitmap per colour). */
-    fun dot(v: Int?): Bitmap {
-        val color = v?.let { Level.of(it).color } ?: Color.GRAY
-        return dots.getOrPut(color) {
-            val size = 64
-            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            Canvas(bmp).drawCircle(size / 2f, size / 2f, size / 2f, p)
-            bmp
         }
     }
 }
