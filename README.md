@@ -1,70 +1,157 @@
 # İstanbul Trafik
 
-Android Auto app that shows the İBB traffic density index for the Anatolian side,
-the European side and the whole city, with a forecast for the next three hours
-and a comparison with the typical day. The phone app shows the same on one page.
+**İstanbul'un Anadolu ve Avrupa yakası trafik yoğunluğunu Android Auto ekranında gösteren, önümüzdeki 3 saati tahmin eden uygulama.**
 
-Car screens (Car App Library, PaneTemplate, 4 rows max each):
+*An Android Auto app that shows live traffic density for Istanbul's Asian and European sides, with a three-hour forecast and comparisons against a typical day. Data: Istanbul Metropolitan Municipality (İBB) open traffic index.*
 
-- **İstanbul Trafik**: both sides and the city now, 15-minute trend, difference
-  from normal, departure advice; chart of the past 2 h + next 2 h.
-- **Tahmin**: city and per-side forecast for 30 min, 1 h, 2 h; advice.
-- **İstatistik**: normal for this weekday and time, yesterday, last week,
-  today's peak; chart of today against the typical day.
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
+![Android Auto](https://img.shields.io/badge/Android%20Auto-Car%20App%20Library%201.7-3DDC84?logo=android&logoColor=white)
+![minSdk](https://img.shields.io/badge/minSdk-29-blue)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-## Data
+<p align="center">
+  <img src="docs/screenshots/car-now.png" width="49%" alt="Araç ekranı: anlık durum">
+  <img src="docs/screenshots/car-forecast.png" width="49%" alt="Araç ekranı: tahmin">
+</p>
 
-İBB open API, no key needed:
+## Özellikler
 
-- `https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndex_Sc1_Cont`:
-  `{"TI":58,"TI_An":62,"TI_Av":54}` (city, Anadolu, Avrupa; 0–100).
-- `.../TrafficIndexHistory/{days}/{5M|15M}`: city total history, **no per-side
-  history**. Works up to 90 days; 365 fails. The app uses `1/5M` for the charts
-  and `56/15M` (cached in `files/long.csv`, refetched every 6 h) for the profile.
+**Araç ekranı (Android Auto)**
 
-The request must send `Accept: application/json`, or the server answers in XML.
+- **Anlık durum:** Anadolu Yakası, Avrupa Yakası ve İstanbul geneli için yüzde yoğunluk, renkli seviye (Akıcı / Orta / Yoğun / Çok yoğun), son 15 dakikanın eğilimi ve bugünün normalden farkı.
+- **Çıkış önerisi:** "21:00 sonrası Orta" gibi, trafiğin ne zaman bir seviye düşeceği ya da yükseleceği.
+- **Tahmin ekranı:** 30 dakika, 1 saat ve 2 saat sonrası için genel ve yaka bazında değerler.
+- **İstatistik ekranı:** bu gün ve saatin normali, dün ve geçen hafta aynı saat, bugünün zirvesi; bugünü normal günle karşılaştıran grafik.
+- Uygulama açıkken her dakika kendiliğinden yenilenir.
 
-İBB publishes no per-side history, so the app keeps its own samples in
-`files/samples.csv`: every minute while a screen is open, every 15 minutes in
-the background (WorkManager, `SampleWorker`). Samples older than 14 days are
-dropped.
+**Telefon**
 
-## Forecast
+Aynı bilgiler tek kaydırılabilir sayfada: büyük yaka göstergeleri, son 4 saat + tahmin grafiği, tahmin ve istatistik metinleri, 24 saatlik günlük grafik.
 
-`Insights.kt`. "Normal" is the median of the same weekday and 15-minute slot
-over the last 8 weeks. Forecast = normal for the coming slot + today's current
-difference from normal, fading with a 90-minute e-folding time. Each side keeps
-its current share of the city index (clamped to 0.5–1.5×).
+<p align="center">
+  <img src="docs/screenshots/phone-now.png" width="45%" alt="Telefon: anlık durum ve tahmin">
+  <img src="docs/screenshots/car-stats.png" width="53%" alt="Araç ekranı: istatistik">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone-day.png" width="60%" alt="Telefon: bugün ve normal gün">
+</p>
 
-Levels: under 30 Akıcı, under 50 Orta, under 70 Yoğun, 70 and over Çok yoğun.
+## Nasıl çalışır
 
-## Build and install
+### Veri
+
+İBB Ulaşım Yönetim Merkezi'nin trafik yoğunluk endeksi (0–100) kullanılır. API anahtarı gerekmez.
+
+| Uç nokta | İçerik | Kullanım |
+|---|---|---|
+| `TrafficIndex_Sc1_Cont` | `{"TI":58,"TI_An":62,"TI_Av":54}`: genel, Anadolu, Avrupa | her dakika (ekran açıkken) |
+| `TrafficIndexHistory/1/5M` | son 24 saat, 5 dakikalık adım, yalnızca genel | 4 dakikada bir |
+| `TrafficIndexHistory/56/15M` | son 8 hafta, 15 dakikalık adım, yalnızca genel | 6 saatte bir, cihazda önbelleklenir |
+
+İBB yaka bazında geçmiş yayınlamıyor. Bu yüzden uygulama yaka değerlerini kendisi kaydeder: ekran açıkken dakikada bir, kapalıyken WorkManager ile 15 dakikada bir. Kayıtlar 14 gün tutulur, sonra silinir. Yaka çizgileri ve eğilimleri bu kayıtlardan gelir, kurulumdan sonraki günlerde dolar.
+
+> İstek `Accept: application/json` başlığı içermeli, yoksa sunucu XML döndürür.
+
+### Tahmin
+
+`Insights.kt`
+
+1. **Normal profil:** son 8 haftada aynı gün ve aynı 15 dakikalık dilimin **ortancası**. Ortanca kullanıldığı için tatil ya da tek seferlik bir kaza profili bozmaz.
+2. **Bugünkü sapma:** şu anki değer ile normal arasındaki fark.
+3. **Tahmin** = gelecek dilimin normali + bugünkü sapma × e<sup>−dakika/90</sup>. Sapma yaklaşık 1,5 saatte sönümlenir ve tahmin zamanla normale yaklaşır.
+4. **Yakalar:** her yaka, genel endeksteki şu anki payını korur (0,5–1,5 kat arasında sınırlanır).
+
+Seviyeler: 30 altı Akıcı, 30–49 Orta, 50–69 Yoğun, 70 ve üstü Çok yoğun.
+
+Bu basit, açıklanabilir bir modeldir. Kaza, yol çalışması ve hava durumu gibi olayları önceden bilemez, yalnızca etkileri ölçüme yansıdıktan sonra hesaba katar.
+
+## Kaynak kullanımı
+
+Xiaomi (HyperOS, Android 16) üzerinde ölçülmüştür:
+
+| | Değer |
+|---|---|
+| CPU | ekran açıkken ≈ %0,15 tek çekirdek (120 sn'de 0,18 sn CPU) |
+| RAM | telefon ekranı açıkken ≈ 100 MB PSS; Android Auto'da daha az |
+| Depolama | ≈ 200 KB (8 haftalık profil ≈ 90 KB + 14 günlük yaka kayıtları ≈ 100 KB) |
+| Flash yazma | kayıt başına tek satır ekleme; dosyanın tamamı günde en fazla bir kez yeniden yazılır |
+| Ağ | ekran açıkken ≈ 0,3 MB/saat; arka planda ≈ 0,1 MB/gün; 8 haftalık geçmiş 6 saatte bir ≈ 330 KB |
+| Pil | ekran kapalıyken yalnızca 15 dakikada bir kısa bir ağ isteği (WorkManager, ağ varsa) |
+
+## Kurulum
+
+### Gereksinimler
+
+- Android 10+ (minSdk 29) telefon ve Android Auto
+- Derlemek için: JDK 17+, Android SDK (compileSdk 36), Gradle 9.7
+
+### Derleme ve yükleme
+
+```bash
+git clone https://github.com/cafercan/IstanbulTrafik.git
+cd IstanbulTrafik
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+bash build.sh release      # APK'yı derler ve USB ile bağlı telefona yükler
+```
+
+`build.sh`, Gradle'ı `~/.gradle/wrapper/dists` altındaki 9.7.1 dağıtımından çalıştırır ve derleme çıktısını `~/.cache/istanbultrafik` altına yazar. Kendi Gradle kurulumunuzla `gradle assembleRelease` de olur.
+
+### Android Auto'da görünür yapmak
+
+Play Store dışından yüklenen uygulamalar Android Auto'da ancak geliştirici modunda görünür. Bu ayarı bir kez yapmak yeterli:
+
+1. Telefonda **Ayarlar → Android Auto**'yu açın.
+2. En alttaki **Sürüm** satırına 10 kez dokunun ve onay penceresini kabul edin.
+3. Sağ üstteki **⋮** menüsünden **Geliştirici ayarları**'nı açın.
+4. **Bilinmeyen kaynaklar** kutusunu işaretleyin.
+
+Uygulama, araç ekranındaki uygulama listesinde **İstanbul Trafik** adıyla görünür.
+
+### Xiaomi / HyperOS notu
+
+Bazı üreticiler arka plan işlerini kısıtlar. Yaka kayıtları uygulama kapalıyken birikmiyorsa uygulama ayarlarında **Pil tasarrufu → Kısıtlama yok** ve **Otomatik başlatma** seçeneklerini açın.
+
+## Geliştirme
 
 ```
-bash build.sh            # debug APK, installs on the connected phone
-bash build.sh release    # release APK (debug-signed), installs on the phone
+app/src/main/kotlin/com/cafercan/istanbultrafik/
+├── TrafficRepository.kt     veri çekme, önbellek, yaka kayıtları (tek iş parçacığı)
+├── Insights.kt              normal profil, tahmin, istatistik, çıkış önerisi
+├── Dashboard.kt             telefon ve araç grafikleri (Canvas → Bitmap)
+├── TrafficCarAppService.kt  Android Auto ekranları (PaneTemplate)
+├── SampleWorker.kt          15 dakikalık arka plan kaydı (WorkManager)
+└── MainActivity.kt          telefon ekranı
 ```
 
-Build output goes to `~/.cache/istanbultrafik` (the project is on a vfat drive).
+### Araba olmadan test: Desktop Head Unit
 
-## Showing it in the car
-
-Sideloaded apps only appear in Android Auto with developer mode on: Android
-Auto settings → tap "Sürüm" 10 times → ⋮ → Geliştirici ayarları → check
-"Bilinmeyen kaynaklar". This is already done on the phone.
-
-## Testing without the car
-
-Desktop Head Unit (`sdkmanager "extras;google;auto"`). It needs `libc++.so.1`
-and `libc++abi.so.1`; the NDK host libraries work:
-
-```
-# phone: Android Auto ⋮ → "Ana birim sunucusunu başlat"
+```bash
+sdkmanager "extras;google;auto"
+# Telefonda: Android Auto ⋮ → "Ana birim sunucusunu başlat"
 adb forward tcp:5277 tcp:5277
 cd ~/Android/Sdk/extras/google/auto
-LD_LIBRARY_PATH=~/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/lib/x86_64-unknown-linux-gnu \
-  ./desktop-head-unit -c config/default_720p.ini
+./desktop-head-unit -c config/default_720p.ini
 ```
 
-The DHU console takes `tap X Y` and `screenshot FILE` (it needs a pty:
-run it under `script -qfc`).
+DHU `libc++.so.1` / `libc++abi.so.1` ister. Sistemde yoksa NDK'nın host kütüphaneleri iş görür:
+`LD_LIBRARY_PATH=$ANDROID_HOME/ndk/<sürüm>/toolchains/llvm/prebuilt/linux-x86_64/lib/x86_64-unknown-linux-gnu`.
+DHU konsolu `tap X Y` ve `screenshot dosya.png` komutlarını kabul eder.
+
+### Android Auto kısıtları
+
+- Navigasyon dışı uygulamalar harita çizemez. Ekranlar hazır şablonlarla kurulur (en fazla 4 satır ve 2 düğme), grafik bölmenin yanındaki küçük kare resimdir.
+- Bölünmüş ekrandaki küçük kart yalnızca navigasyon ve medya uygulamalarına açıktır. Bu uygulama orada gösterilemez.
+- Başlık ve satır sayısı sabit kaldığı sürece dakikalık güncellemeler Android Auto'nun ekran adımı sınırına sayılmaz.
+
+## Sınırlamalar
+
+- Yaka bazında geçmiş ve tahmin, uygulamanın kendi kayıtlarına ve genel endeksteki paya dayanır. İBB'nin resmi yaka geçmişi değildir.
+- Endeks şehir geneli bir göstergedir. Tek bir köprü ya da yol hakkında bilgi vermez.
+
+## Feragatname
+
+Bu proje bağımsız, kişisel bir çalışmadır. İstanbul Büyükşehir Belediyesi ile bağlantılı değildir, İBB tarafından onaylanmamıştır. Veriler İBB'nin herkese açık servisinden olduğu gibi alınır. Doğruluk ve süreklilik garanti edilmez. Sürüş sırasında trafik kurallarına ve yol durumuna öncelik verin. Uygulama yalnızca bilgilendirme amaçlıdır.
+
+## Lisans
+
+[MIT](LICENSE)

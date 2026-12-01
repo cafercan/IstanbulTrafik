@@ -30,8 +30,14 @@ object Dashboard {
         val legendRows: Int, val pad: RectF,
     )
 
+    // Android Auto draws the pane image at roughly 200 px; 512 keeps it sharp on
+    // high-density screens without sending a large bitmap to the host every minute.
+    private const val CAR_SIZE = 512
+    private const val CAR_LAYOUT = 640f
+
     private val PHONE = Style(26f, 28f, 6f, 1, 1, RectF(70f, 70f, 30f, 60f))
     private val PHONE_DAY = Style(26f, 28f, 5f, 3, 1, RectF(70f, 70f, 30f, 60f))
+    // Car styles are laid out for 640 px and scaled down to CAR_SIZE.
     private val CAR = Style(38f, 34f, 12f, 1, 2, RectF(78f, 118f, 24f, 62f))
     private val CAR_DAY = Style(38f, 34f, 9f, 6, 2, RectF(78f, 118f, 24f, 62f))
 
@@ -67,21 +73,23 @@ object Dashboard {
     }
 
     /** Car: Android Auto shows the pane image small and cropped to a square. */
-    fun renderCarChart(s: TrafficState, size: Int = 640): Bitmap {
+    fun renderCarChart(s: TrafficState, size: Int = CAR_SIZE): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(BG)
+        c.scale(size / CAR_LAYOUT, size / CAR_LAYOUT)
         val now = nowOf(s)
-        chart(c, RectF(0f, 0f, size.toFloat(), size.toFloat()), s, now - 2 * HOUR, now + 2 * HOUR, CAR, null)
+        chart(c, RectF(0f, 0f, CAR_LAYOUT, CAR_LAYOUT), s, now - 2 * HOUR, now + 2 * HOUR, CAR, null)
         return bmp
     }
 
-    fun renderCarDay(s: TrafficState, size: Int = 640): Bitmap {
+    fun renderCarDay(s: TrafficState, size: Int = CAR_SIZE): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(BG)
+        c.scale(size / CAR_LAYOUT, size / CAR_LAYOUT)
         val d0 = startOfDay(nowOf(s))
-        chart(c, RectF(0f, 0f, size.toFloat(), size.toFloat()), s, d0, d0 + DAY, CAR_DAY, null)
+        chart(c, RectF(0f, 0f, CAR_LAYOUT, CAR_LAYOUT), s, d0, d0 + DAY, CAR_DAY, null)
         return bmp
     }
 
@@ -208,11 +216,17 @@ object Dashboard {
         }
     }
 
-    /** Small filled circle in the level colour, for list rows. */
-    fun dot(v: Int?, size: Int = 96): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = v?.let { Level.of(it).color } ?: Color.GRAY }
-        Canvas(bmp).drawCircle(size / 2f, size / 2f, size / 2f, p)
-        return bmp
+    private val dots = HashMap<Int, Bitmap>()
+
+    /** Small filled circle in the level colour, for list rows (one cached bitmap per colour). */
+    fun dot(v: Int?): Bitmap {
+        val color = v?.let { Level.of(it).color } ?: Color.GRAY
+        return dots.getOrPut(color) {
+            val size = 64
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            Canvas(bmp).drawCircle(size / 2f, size / 2f, size / 2f, p)
+            bmp
+        }
     }
 }

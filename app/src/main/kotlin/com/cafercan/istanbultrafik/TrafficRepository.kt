@@ -74,7 +74,7 @@ object TrafficRepository {
     private const val HISTORY_URL = "$BASE/TrafficIndexHistory/1/5M"
     private const val PROFILE_DAYS = 56
     private const val LONG_URL = "$BASE/TrafficIndexHistory/$PROFILE_DAYS/15M"
-    // Side samples older than two weeks are dropped (file stays around 100 KB).
+    // Side samples older than two weeks are dropped (the file stays around 100 KB).
     private const val KEEP_SAMPLES = 14 * DAY
     private const val TAG = "IstanbulTrafik"
     val IST: ZoneId = ZoneId.of("Europe/Istanbul")
@@ -94,11 +94,15 @@ object TrafficRepository {
     private var longFetchedAt = 0L
     private var profile: Profile? = null
 
-    /** Full refresh for a visible screen: current values, chart history, profile, insights. */
+    /**
+     * Full refresh for a visible screen: current values, chart history, profile, insights.
+     * [done] may be called twice on a cold start: first without insights, so the screen
+     * does not wait for the 8-week history download.
+     */
     fun refresh(context: Context, done: (TrafficState) -> Unit) {
         val app = context.applicationContext
         executor.execute {
-            val s = update(app, full = true)
+            val s = update(app, full = true) { early -> main.post { done(early) } }
             main.post { done(s) }
         }
     }
@@ -113,7 +117,7 @@ object TrafficRepository {
         }
     }
 
-    private fun update(app: Context, full: Boolean): TrafficState {
+    private fun update(app: Context, full: Boolean, early: ((TrafficState) -> Unit)? = null): TrafficState {
         val samplesFile = File(app.filesDir, "samples.csv")
         val longFile = File(app.filesDir, "long.csv")
         val now = System.currentTimeMillis()
@@ -128,9 +132,15 @@ object TrafficRepository {
             val o = JSONObject(get(NOW_URL))
             val r = Reading(o.getInt("TI"), o.getInt("TI_An"), o.getInt("TI_Av"), now)
             current = r
-            if (samples.isEmpty() || now - samples.last().at >= 55_000) samples.add(r)
-            samples.removeAll { now - it.at > KEEP_SAMPLES }
-            saveSamples(samplesFile)
+            if (samples.isEmpty() || now - samples.last().at >= 55_000) {
+                samples.add(r)
+                appendSample(samplesFile, r)
+            }
+            // Rewrite the file only when a full extra day has expired: once a day, not every minute.
+            if (now - samples.first().at > KEEP_SAMPLES + DAY) {
+                samples.removeAll { now - it.at > KEEP_SAMPLES }
+                saveSamples(samplesFile)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "current fetch failed", e)
             error = "Veri alınamadı"
@@ -149,6 +159,9 @@ object TrafficRepository {
             }
         }
         if (now - longFetchedAt > 6 * HOUR) {
+            if (profile == null && early != null) {
+                early(TrafficState(current, history, samples.toList(), null, error, now))
+            }
             try {
                 longHistory = parseHistory(get(LONG_URL)); longFetchedAt = now
                 profile = null
@@ -198,6 +211,14 @@ object TrafficRepository {
         }.filter { now - it.at <= KEEP_SAMPLES }
     } catch (_: Exception) {
         emptyList()
+    }
+
+    private fun appendSample(file: File, r: Reading) {
+        try {
+            file.appendText("${r.at},${r.total},${r.anadolu},${r.avrupa}\n")
+        } catch (e: Exception) {
+            Log.w(TAG, "saving sample failed", e)
+        }
     }
 
     private fun saveSamples(file: File) {
