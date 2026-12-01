@@ -165,6 +165,11 @@ object Dashboard {
         val style = { step: Int -> Style(font, font, minOf(h, w) * 0.012f, step, 1,
             RectF(font * 2.2f, 0f, font * 0.8f, font * 1.9f)) }
 
+        if (mode != SurfaceMode.NOW) {
+            cardsSurface(c, area, s, mode, narrow, style(1))
+            return
+        }
+
         // Readout cells for this screen: label, value, line below, label colour.
         data class Cell(val label: String, val v: Int?, val sub: String, val color: Int = Color.WHITE)
         val cells = when (mode) {
@@ -222,6 +227,47 @@ object Dashboard {
         }
     }
 
+    /**
+     * Forecast and statistics screens on the car surface: the same table / bar cards as
+     * the phone page, then the chart in whatever height is left. Narrow (split screen):
+     * clock row, cards, chart stacked. Wide: cards on the left, chart on the right.
+     */
+    private fun cardsSurface(c: Canvas, area: RectF, s: TrafficState, mode: SurfaceMode, narrow: Boolean, st: Style) {
+        val now = nowOf(s)
+        val d0 = startOfDay(now)
+        val forecast = mode == SurfaceMode.FORECAST
+        val (start, end, title) = if (forecast) Triple(now - HOUR, now + FORECAST_HOURS * HOUR, "Tahmin")
+        else Triple(d0, d0 + DAY, "Bugün ve normal gün")
+        fun cardsHeight(f: Float) = if (forecast) Cards.forecastHeight(f, false) else Cards.statsHeight(f, false)
+        fun drawCards(box: RectF, f: Float) =
+            if (forecast) Cards.drawForecast(c, box, s, f, null) else Cards.drawStats(c, box, s, f, null)
+
+        val w = area.width()
+        val h = area.height()
+        val margin = w * 0.04f
+        if (narrow) {
+            val clockH = h * 0.13f
+            bigClock(c, RectF(area.left, area.top, area.right, area.top + clockH))
+            val avail = h - clockH
+            // Base font from the width, but leave at least a third of the height for the chart.
+            val f = minOf(w * 0.058f, avail * 0.66f / cardsHeight(1f)).coerceAtLeast(10f)
+            val top = area.top + clockH + f * 0.3f
+            drawCards(RectF(area.left + margin, top, area.right - margin, top + cardsHeight(f)), f)
+            val chartTop = top + cardsHeight(f) + f * 0.4f
+            if (area.bottom - chartTop > f * 7f) {
+                chart(c, RectF(area.left, chartTop, area.right, area.bottom), s, start, end, st, title)
+            }
+        } else {
+            val cardsW = w * 0.46f
+            val f = minOf(cardsW * 0.058f, (h - margin * 2) / cardsHeight(1f)).coerceAtLeast(10f)
+            val top = area.top + (h - cardsHeight(f)) / 2
+            drawCards(RectF(area.left + margin, top, area.left + cardsW - margin, top + cardsHeight(f)), f)
+            val right = RectF(area.left + cardsW, area.top, area.right, area.bottom)
+            chart(c, right, s, start, end, st, title)
+            cornerClock(c, right, st.font)
+        }
+    }
+
     /** "Orta ↓5": level and 15-minute change, short enough for a narrow cell. */
     private fun short(v: Int, d: Int?): String = Level.of(v).label + when {
         d == null -> ""
@@ -240,6 +286,13 @@ object Dashboard {
         val date = DATE.format(t)
         c.drawText(date, box.centerX(), box.top + box.height() * 0.95f,
             fit(text(box.height() * 0.2f, MUTED), date, maxW))
+    }
+
+    /** Chart for the zoomable full-screen view: [font] in px, labels down to 15 minutes. */
+    fun drawChart(c: Canvas, box: RectF, s: TrafficState, start: Long, end: Long, font: Float, title: String?) {
+        c.drawColor(BG)
+        chart(c, box, s, start, end, Style(font, font, font * 0.22f, 0, 1,
+            RectF(font * 2.4f, 0f, font * 1.0f, font * 3.4f)), title)
     }
 
     private val LEGEND = listOf("Anadolu" to ANADOLU_COLOR, "Avrupa" to AVRUPA_COLOR, "Genel" to TOTAL_COLOR, "Normal" to NORMAL_COLOR)
@@ -265,16 +318,22 @@ object Dashboard {
         for (v in listOf(30, 50, 70)) c.drawText("$v", area.left - 10f, y(v) + st.font * 0.35f, axis)
 
         val tick = text(st.font, MUTED)
-        val grid = Paint().apply { color = 0xFF2A2A2A.toInt(); strokeWidth = 2f }
-        val pxPerHour = area.width() / ((end - start).toFloat() / HOUR)
-        val hours = listOf(1, 2, 3, 4, 6, 12).firstOrNull { it >= st.hourStep && it * pxPerHour >= st.font * 3.5f } ?: 12
-        val step = hours * HOUR
+        val grid = Paint().apply { color = 0xFF2E2E2E.toInt(); strokeWidth = 2f }
+        // Labels as often as they fit (never more often than st.hourStep hours, unless
+        // hourStep is 0); grid lines every hour, or as often as the labels when zoomed in.
+        val pxPerMin = area.width() / ((end - start).toFloat() / MINUTE)
+        val labelMin = listOf(15, 30, 60, 120, 180, 240, 360, 720)
+            .firstOrNull { it >= st.hourStep * 60 && it * pxPerMin >= st.font * 3.5f } ?: 720
+        var gridMin = minOf(labelMin, 60)
+        if (gridMin * pxPerMin < 6f) gridMin = labelMin
         val offset = java.util.TimeZone.getTimeZone(TrafficRepository.IST).getOffset(start).toLong()
-        var tk = ((start + offset) / step + 1) * step - offset
+        val gridStep = gridMin * MINUTE
+        val labelStep = labelMin * MINUTE
+        var tk = ((start + offset) / gridStep + 1) * gridStep - offset
         while (tk < end) {
             c.drawLine(x(tk), area.top, x(tk), area.bottom, grid)
-            c.drawText(hhmm(tk), x(tk), area.bottom + st.font * 1.35f, tick)
-            tk += step
+            if ((tk + offset) % labelStep == 0L) c.drawText(hhmm(tk), x(tk), area.bottom + st.font * 1.35f, tick)
+            tk += gridStep
         }
 
         c.save()

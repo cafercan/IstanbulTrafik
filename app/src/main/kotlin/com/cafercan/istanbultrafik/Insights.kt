@@ -46,7 +46,8 @@ class Profile(history: List<Point>) {
 
 data class Forecast(val t: Long, val total: Int, val anadolu: Int, val avrupa: Int)
 
-data class Advice(val title: String, val text: String)
+/** [level] is the level the advice is about (for its colour on screen). */
+data class Advice(val title: String, val text: String, val level: Level? = null)
 
 data class Insights(
     /** Typical city index for this weekday and time. */
@@ -121,11 +122,13 @@ private fun advise(now: Reading, f: List<Forecast>): Advice {
         return if (better != null) Advice(
             "${hhmm(better.t)} sonrası ${Level.of(better.total).label}",
             "Beklenen %${better.total} · $lowText",
-        ) else Advice("$FORECAST_HOURS saat içinde rahatlama beklenmiyor", lowText)
+            Level.of(better.total),
+        ) else Advice("$FORECAST_HOURS saat içinde rahatlama beklenmiyor", lowText, level)
     }
     val worse = f.firstOrNull { Level.of(it.total) > level }
     return if (worse != null) Advice(
         "${hhmm(worse.t)} sonrası ${Level.of(worse.total).label}",
         "Çıkacaksan şimdi çık · beklenen %${worse.total}",
-    ) else Advice("$FORECAST_HOURS saat boyunca artış beklenmiyor", lowText)
+        Level.of(worse.total),
+    ) else Advice("$FORECAST_HOURS saat boyunca artış beklenmiyor", lowText, level)
 }

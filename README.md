@@ -32,7 +32,13 @@ Ekranın sağında, Android Auto'nun bilgi panelinin yanında, büyük bir göst
 
 **Telefon**
 
-Aynı bilgiler tek kaydırılabilir sayfada: büyük yaka göstergeleri, son 4 saat + tahmin grafiği, tahmin ve istatistik metinleri, 24 saatlik günlük grafik.
+Aynı bilgiler tek kaydırılabilir sayfada, yazı yerine görsel kartlarla:
+
+- Büyük yaka göstergeleri ve son 4 saat + tahmin grafiği.
+- **Tahmin tablosu:** 30 dk / 1 saat / 2 saat × Genel / Anadolu / Avrupa, her hücre seviye renginde. Altında renkli çıkış önerisi.
+- **Bu saatte karşılaştırma:** Bugün, Normal, Dün ve Geçen hafta aynı ölçekte çubuklarla, bugünle farklarıyla. Bugünün zirvesi kartı.
+- 24 saatlik günlük grafik. Saat çizgileri saatte bir.
+- **Yakınlaştırılabilir grafik:** grafiğe dokununca tam ekran, yatay açılır. İki parmakla zaman ekseni yakınlaşır (15 dakikalık etiketlere kadar), tek parmakla kaydırılır, çift dokunuşla başa döner. Grafik her harekette yeniden çizildiği için yazılar keskin kalır.
 
 ## Ekran görüntüleri
 
@@ -47,9 +53,13 @@ Solda Android Auto'nun bilgi paneli, sağda uygulamanın büyük gösterge alan�
 
 ### Telefon
 
-| Anlık durum ve tahmin | İstatistik ve günlük grafik |
+| Anlık durum ve tahmin tablosu | Karşılaştırma ve günlük grafik |
 |:---:|:---:|
-| <img src="docs/screenshots/phone-now.png" width="360" alt="Telefon: anlık durum ve tahmin"> | <img src="docs/screenshots/phone-day.png" width="360" alt="Telefon: istatistik ve günlük grafik"> |
+| <img src="docs/screenshots/phone-now.png" width="360" alt="Telefon: anlık durum ve tahmin tablosu"> | <img src="docs/screenshots/phone-day.png" width="360" alt="Telefon: karşılaştırma çubukları ve günlük grafik"> |
+
+**Yakınlaştırılmış grafik** (iki parmakla, yatay ekran):
+
+<img src="docs/screenshots/phone-zoom.png" alt="Telefon: yakınlaştırılmış tam ekran grafik">
 
 Grafikte düz çizgiler ölçülen değerler, kesikli çizgiler tahmin, noktalı çizgi normal gündür. Arka plandaki renk bantları seviyeleri gösterir.
 
@@ -145,7 +155,20 @@ app/src/main/kotlin/com/cafercan/istanbultrafik/
 ├── Dashboard.kt             telefon, araç yüzeyi ve bölme resmi çizimleri (Canvas)
 ├── TrafficCarAppService.kt  Android Auto ekranları, harita yüzeyine çizim (SurfaceRenderer)
 ├── SampleWorker.kt          15 dakikalık arka plan kaydı (WorkManager)
-└── MainActivity.kt          telefon ekranı
+├── MainActivity.kt           telefon ekranı
+├── Cards.kt                 tahmin tablosu ve karşılaştırma çubukları (telefon ve araç)
+└── ChartActivity.kt         yakınlaştırılabilir tam ekran grafik
+```
+
+### Dokunma testi
+
+`ChartGestureTest` (UiAutomator) tam ekran grafikte gerçek iki parmak hareketleri yapar ve her adımın ekran görüntüsünü uygulamanın harici dosya klasörüne kaydeder:
+
+```bash
+gradle installDebug installDebugAndroidTest
+adb shell am instrument -w -e class com.cafercan.istanbultrafik.ChartGestureTest \
+  com.cafercan.istanbultrafik.test/androidx.test.runner.AndroidJUnitRunner
+adb pull /sdcard/Android/data/com.cafercan.istanbultrafik/files/
 ```
 
 ### Araba olmadan test: Desktop Head Unit
