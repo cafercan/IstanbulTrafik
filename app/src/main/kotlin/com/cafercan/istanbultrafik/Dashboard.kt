@@ -101,18 +101,154 @@ object Dashboard {
     }
 
     private fun side(c: Canvas, box: RectF, name: String, v: Int?, d: Int?, nameColor: Int) {
-        val cx = box.centerX()
-        c.drawText(name, cx, box.top + box.height() * 0.20f, text(box.height() * 0.13f, nameColor, true))
         val level = v?.let { Level.of(it) }
-        val num = if (v == null) "—" else "%$v"
-        c.drawText(num, cx, box.top + box.height() * 0.66f,
-            text(box.height() * 0.44f, level?.color ?: Color.GRAY, true))
         val sub = listOfNotNull(level?.label, trendText(d).ifEmpty { null }).joinToString("  ")
-        c.drawText(sub, cx, box.top + box.height() * 0.88f, text(box.height() * 0.12f, Color.WHITE))
+        column(c, box, name, nameColor, v, sub)
     }
 
+    /** Text shrunk until it fits [maxWidth]. */
+    private fun fit(p: Paint, s: String, maxWidth: Float): Paint {
+        val w = p.measureText(s)
+        if (w > maxWidth) p.textSize *= maxWidth / w
+        return p
+    }
+
+    /** Label on top, big level-coloured percentage, one line below. */
+    private fun column(c: Canvas, box: RectF, label: String, labelColor: Int, v: Int?, sub: String) =
+        column(c, box, label, labelColor, if (v == null) "—" else "%$v",
+            v?.let { Level.of(it).color } ?: Color.GRAY, sub)
+
+    private fun column(c: Canvas, box: RectF, label: String, labelColor: Int, big: String, bigColor: Int, sub: String) {
+        val cx = box.centerX()
+        val maxW = box.width() * 0.92f
+        val h = box.height()
+        c.drawText(label, cx, box.top + h * 0.20f, fit(text(h * 0.13f, labelColor, true), label, maxW))
+        c.drawText(big, cx, box.top + h * 0.66f, fit(text(h * 0.44f, bigColor, true), big, maxW))
+        if (sub.isNotEmpty()) c.drawText(sub, cx, box.top + h * 0.88f, fit(text(h * 0.12f, Color.WHITE), sub, maxW))
+    }
+
+    private val DATE = DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale("tr")).withZone(TrafficRepository.IST)
+
+    /** The wall clock, so the driver does not need a second glance elsewhere. */
+    private fun clock(c: Canvas, box: RectF) {
+        val t = Instant.ofEpochMilli(System.currentTimeMillis())
+        column(c, box, "SAAT", MUTED, HHMM.format(t), Color.WHITE, DATE.format(t))
+    }
+
+    enum class SurfaceMode { NOW, FORECAST, STATS }
+
+    /** Large clock at the top right of the chart, on screens whose top row has no room for it. */
+    private fun cornerClock(c: Canvas, box: RectF, font: Float) {
+        val p = text(font * 1.8f, Color.WHITE, true).apply { textAlign = Paint.Align.RIGHT }
+        val bg = Paint().apply { color = BG }
+        val t = HHMM.format(Instant.ofEpochMilli(System.currentTimeMillis()))
+        val tw = p.measureText(t)
+        c.drawRect(box.right - tw - font * 1.4f, box.top, box.right, box.top + font * 2.4f, bg)
+        c.drawText(t, box.right - font * 0.8f, box.top + font * 1.9f, p)
+    }
+
+    /**
+     * Car map surface (weather-category apps may draw here), laid out inside [area], the
+     * part not covered by Android Auto's content panel. In split screen that part is
+     * narrow and tall, so the layout stacks: clock, readout, then the chart.
+     */
+    fun drawSurface(c: Canvas, area: RectF, s: TrafficState, mode: SurfaceMode) {
+        c.drawColor(BG)
+        val w = area.width()
+        val h = area.height()
+        if (w < 50 || h < 50) return
+        val now = nowOf(s)
+        val r = s.current
+        val ins = s.insights
+        val narrow = w < h * 1.2f
+        val font = (minOf(h * 0.036f, w * 0.05f)).coerceAtLeast(14f)
+        val style = { step: Int -> Style(font, font, minOf(h, w) * 0.012f, step, 1,
+            RectF(font * 2.2f, 0f, font * 0.8f, font * 1.9f)) }
+
+        // Readout cells for this screen: label, value, line below, label colour.
+        data class Cell(val label: String, val v: Int?, val sub: String, val color: Int = Color.WHITE)
+        val cells = when (mode) {
+            SurfaceMode.NOW -> listOf(
+                Cell("ANADOLU", r?.anadolu, r?.let { short(it.anadolu, trend(s.anadoluSeries(), now, it.anadolu)) } ?: "", ANADOLU_COLOR),
+                Cell("AVRUPA", r?.avrupa, r?.let { short(it.avrupa, trend(s.avrupaSeries(), now, it.avrupa)) } ?: "", AVRUPA_COLOR),
+            )
+            SurfaceMode.FORECAST -> listOf(30, 60, 120).mapNotNull { m -> r?.let { ins?.forecastAt(it.at + m * MINUTE) } }
+                .map { Cell(hhmm(it.t), it.total, "A%${it.anadolu} Av%${it.avrupa}") }
+                .ifEmpty { listOf(Cell("TAHMİN", null, "yükleniyor")) }
+            SurfaceMode.STATS -> listOf(
+                Cell("BUGÜN", r?.total, "şimdi"),
+                Cell("NORMAL", ins?.normalNow, "bu saatte"),
+                Cell("DÜN", ins?.yesterday, "bu saatte"),
+                Cell("ZİRVE", ins?.peakToday?.v, ins?.peakToday?.let { hhmm(it.t) } ?: ""),
+            )
+        }
+        val d0 = startOfDay(now)
+        val (start, end, title) = when (mode) {
+            SurfaceMode.NOW -> Triple(now - 3 * HOUR, now + FORECAST_HOURS * HOUR, "Son 3 saat + tahmin")
+            SurfaceMode.FORECAST -> Triple(now - HOUR, now + FORECAST_HOURS * HOUR, "Tahmin")
+            SurfaceMode.STATS -> Triple(d0, d0 + DAY, "Bugün ve normal gün")
+        }
+
+        if (narrow) {
+            // Clock row, then the cells (two per row), then the chart.
+            val clockH = h * 0.15f
+            bigClock(c, RectF(area.left, area.top, area.right, area.top + clockH))
+            val perRow = if (cells.size == 4 && w < h * 0.75f) 2 else cells.size
+            val rows = (cells.size + perRow - 1) / perRow
+            val cellH = minOf(h * 0.19f, w / perRow * 1.3f)
+            var y = area.top + clockH
+            for ((i, cell) in cells.withIndex()) {
+                val col = i % perRow
+                val rowTop = y + (i / perRow) * cellH
+                val bx = RectF(area.left + w * col / perRow, rowTop, area.left + w * (col + 1) / perRow, rowTop + cellH)
+                column(c, bx, cell.label, cell.color, cell.v, cell.sub)
+            }
+            y += rows * cellH + h * 0.01f
+            chart(c, RectF(area.left, y, area.right, area.bottom), s, start, end, style(1), title)
+        } else {
+            val topH = h * 0.36f
+            val n = cells.size + if (mode == SurfaceMode.NOW) 1 else 0
+            fun cellBox(i: Int) = RectF(area.left + w * i / n, area.top, area.left + w * (i + 1) / n, area.top + topH)
+            if (mode == SurfaceMode.NOW) {
+                column(c, cellBox(0), cells[0].label, cells[0].color, cells[0].v, cells[0].sub)
+                clock(c, cellBox(1))
+                column(c, cellBox(2), cells[1].label, cells[1].color, cells[1].v, cells[1].sub)
+            } else {
+                for ((i, cell) in cells.withIndex()) column(c, cellBox(i), cell.label, cell.color, cell.v, cell.sub)
+            }
+            val bottom = RectF(area.left, area.top + topH, area.right, area.bottom)
+            chart(c, bottom, s, start, end, style(1), title)
+            if (mode != SurfaceMode.NOW) cornerClock(c, bottom, font)
+        }
+    }
+
+    /** "Orta ↓5": level and 15-minute change, short enough for a narrow cell. */
+    private fun short(v: Int, d: Int?): String = Level.of(v).label + when {
+        d == null -> ""
+        d >= 3 -> " ↑$d"
+        d <= -3 -> " ↓${-d}"
+        else -> " →"
+    }
+
+    /** Clock across a full-width row: time big, date small. */
+    private fun bigClock(c: Canvas, box: RectF) {
+        val t = Instant.ofEpochMilli(System.currentTimeMillis())
+        val maxW = box.width() * 0.9f
+        val time = HHMM.format(t)
+        c.drawText(time, box.centerX(), box.top + box.height() * 0.68f,
+            fit(text(box.height() * 0.62f, Color.WHITE, true), time, maxW))
+        val date = DATE.format(t)
+        c.drawText(date, box.centerX(), box.top + box.height() * 0.95f,
+            fit(text(box.height() * 0.2f, MUTED), date, maxW))
+    }
+
+    private val LEGEND = listOf("Anadolu" to ANADOLU_COLOR, "Avrupa" to AVRUPA_COLOR, "Genel" to TOTAL_COLOR, "Normal" to NORMAL_COLOR)
+
     private fun chart(c: Canvas, box: RectF, s: TrafficState, start: Long, end: Long, st: Style, title: String?) {
-        val area = RectF(box.left + st.pad.left, box.top + st.pad.top, box.right - st.pad.right, box.bottom - st.pad.bottom)
+        val legendRows = legend(c, box, st.legendFont, title)
+        val padTop = maxOf(st.pad.top, st.legendFont * (1.3f * legendRows + 1.1f))
+        val area = RectF(box.left + st.pad.left, box.top + padTop, box.right - st.pad.right, box.bottom - st.pad.bottom)
+        if (area.width() < 20 || area.height() < 20) return
         val now = nowOf(s)
         fun x(t: Long) = area.left + (t - start).toFloat() / (end - start) * area.width()
         fun y(v: Int) = area.bottom - v.coerceIn(0, 100) / 100f * area.height()
@@ -130,7 +266,9 @@ object Dashboard {
 
         val tick = text(st.font, MUTED)
         val grid = Paint().apply { color = 0xFF2A2A2A.toInt(); strokeWidth = 2f }
-        val step = st.hourStep * HOUR
+        val pxPerHour = area.width() / ((end - start).toFloat() / HOUR)
+        val hours = listOf(1, 2, 3, 4, 6, 12).firstOrNull { it >= st.hourStep && it * pxPerHour >= st.font * 3.5f } ?: 12
+        val step = hours * HOUR
         val offset = java.util.TimeZone.getTimeZone(TrafficRepository.IST).getOffset(start).toLong()
         var tk = ((start + offset) / step + 1) * step - offset
         while (tk < end) {
@@ -161,31 +299,40 @@ object Dashboard {
             c.drawText("şimdi", x(now) - 8f, area.top + st.font * 0.9f, label)
         }
 
-        // Legend
-        val lg = text(st.legendFont, Color.WHITE).apply { textAlign = Paint.Align.LEFT }
-        val items = listOf("Anadolu" to ANADOLU_COLOR, "Avrupa" to AVRUPA_COLOR, "Genel" to TOTAL_COLOR, "Normal" to NORMAL_COLOR)
-        val perRow = (items.size + st.legendRows - 1) / st.legendRows
-        val sw = st.legendFont * 1.1f
-        for ((row, chunk) in items.chunked(perRow).withIndex()) {
-            var lx = box.left + 16f
-            val ly = box.top + st.legendFont * (1.3f + row * 1.3f)
-            if (row == 0 && title != null) {
-                c.drawText(title, lx, ly, lg)
-                lx += lg.measureText(title) + st.legendFont * 1.5f
-            }
-            for ((label, col) in chunk) {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = col; strokeWidth = st.legendFont * 0.27f
-                    if (col == NORMAL_COLOR) {
-                        strokeCap = Paint.Cap.ROUND
-                        pathEffect = DashPathEffect(floatArrayOf(0f, strokeWidth * 2f), 0f)
-                    }
-                }
-                c.drawLine(lx, ly - st.legendFont * 0.33f, lx + sw, ly - st.legendFont * 0.33f, p)
-                c.drawText(label, lx + sw + 10f, ly, lg)
-                lx += sw + 10f + lg.measureText(label) + st.legendFont * 0.7f
-            }
+    }
+
+    /** Title and series keys, wrapped to the box width. Returns the number of rows used. */
+    private fun legend(c: Canvas, box: RectF, font: Float, title: String?): Int {
+        val lg = text(font, Color.WHITE).apply { textAlign = Paint.Align.LEFT }
+        val sw = font * 1.1f
+        val left = box.left + 16f
+        val right = box.right - 8f
+        var row = 0
+        var lx = left
+        fun baseline() = box.top + font * (1.3f + row * 1.3f)
+        if (title != null) {
+            c.drawText(title, lx, baseline(), fit(lg, title, right - left))
+            lg.textSize = font
+            lx += minOf(lg.measureText(title), right - left) + font * 1.2f
         }
+        for ((label, col) in LEGEND) {
+            val itemW = sw + 10f + lg.measureText(label)
+            if (lx > left && lx + itemW > right) {
+                row++; lx = left
+            }
+            val y = baseline()
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = col; strokeWidth = font * 0.27f
+                if (col == NORMAL_COLOR) {
+                    strokeCap = Paint.Cap.ROUND
+                    pathEffect = DashPathEffect(floatArrayOf(0f, strokeWidth * 2f), 0f)
+                }
+            }
+            c.drawLine(lx, y - font * 0.33f, lx + sw, y - font * 0.33f, p)
+            c.drawText(label, lx + sw + 10f, y, lg)
+            lx += itemW + font * 0.7f
+        }
+        return row + 1
     }
 
     private fun line(

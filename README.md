@@ -6,11 +6,12 @@
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Android Auto](https://img.shields.io/badge/Android%20Auto-Car%20App%20Library%201.7-3DDC84?logo=android&logoColor=white)
+![Car API](https://img.shields.io/badge/car%20API-7%2B%20(büyük%20grafik)-3DDC84)
 ![minSdk](https://img.shields.io/badge/minSdk-29-blue)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 <p align="center">
-  <img src="docs/screenshots/car-now.png" width="49%" alt="Araç ekranı: anlık durum">
+  <img src="docs/screenshots/car-now.png" width="49%" alt="Araç ekranı: anlık durum, saat ve grafik">
   <img src="docs/screenshots/car-forecast.png" width="49%" alt="Araç ekranı: tahmin">
 </p>
 
@@ -18,11 +19,13 @@
 
 **Araç ekranı (Android Auto)**
 
+Ekranın sağında, Android Auto'nun bilgi panelinin yanında, büyük bir gösterge alanı var: **saat ve tarih**, renkli yaka yüzdeleri ve ekrana sığan en büyük grafik. Yola çıkmadan önce ve ışıklarda tek bakışta okunacak şekilde tasarlandı. Bölünmüş ekranda navigasyon kartı yerinde kalır.
+
 - **Anlık durum:** Anadolu Yakası, Avrupa Yakası ve İstanbul geneli için yüzde yoğunluk, renkli seviye (Akıcı / Orta / Yoğun / Çok yoğun), son 15 dakikanın eğilimi ve bugünün normalden farkı.
 - **Çıkış önerisi:** "21:00 sonrası Orta" gibi, trafiğin ne zaman bir seviye düşeceği ya da yükseleceği.
 - **Tahmin ekranı:** 30 dakika, 1 saat ve 2 saat sonrası için genel ve yaka bazında değerler.
-- **İstatistik ekranı:** bu gün ve saatin normali, dün ve geçen hafta aynı saat, bugünün zirvesi; bugünü normal günle karşılaştıran grafik.
-- Uygulama açıkken her dakika kendiliğinden yenilenir.
+- **İstatistik ekranı:** bu gün ve saatin normali, dün ve geçen hafta aynı saat, bugünün zirvesi; bugünü normal günle karşılaştıran 24 saatlik grafik.
+- Uygulama açıkken her dakika başında kendiliğinden yenilenir.
 
 **Telefon**
 
@@ -117,8 +120,8 @@ Bazı üreticiler arka plan işlerini kısıtlar. Yaka kayıtları uygulama kapa
 app/src/main/kotlin/com/cafercan/istanbultrafik/
 ├── TrafficRepository.kt     veri çekme, önbellek, yaka kayıtları (tek iş parçacığı)
 ├── Insights.kt              normal profil, tahmin, istatistik, çıkış önerisi
-├── Dashboard.kt             telefon ve araç grafikleri (Canvas → Bitmap)
-├── TrafficCarAppService.kt  Android Auto ekranları (PaneTemplate)
+├── Dashboard.kt             telefon, araç yüzeyi ve bölme resmi çizimleri (Canvas)
+├── TrafficCarAppService.kt  Android Auto ekranları, harita yüzeyine çizim (SurfaceRenderer)
 ├── SampleWorker.kt          15 dakikalık arka plan kaydı (WorkManager)
 └── MainActivity.kt          telefon ekranı
 ```
@@ -137,9 +140,10 @@ DHU `libc++.so.1` / `libc++abi.so.1` ister. Sistemde yoksa NDK'nın host kütüp
 `LD_LIBRARY_PATH=$ANDROID_HOME/ndk/<sürüm>/toolchains/llvm/prebuilt/linux-x86_64/lib/x86_64-unknown-linux-gnu`.
 DHU konsolu `tap X Y` ve `screenshot dosya.png` komutlarını kabul eder.
 
-### Android Auto kısıtları
+### Android Auto kısıtları ve büyük grafik
 
-- Navigasyon dışı uygulamalar harita çizemez. Ekranlar hazır şablonlarla kurulur (en fazla 4 satır ve 2 düğme), grafik bölmenin yanındaki küçük kare resimdir.
+- Şablon uygulamaları (liste, bölme) kendi çizimlerini yalnızca ~200 piksellik küçük bir resim olarak gösterebilir. Bu uygulama Car App Library 1.7'nin **hava durumu** (`WEATHER`) kategorisini kullanır. Bu kategori, araç API düzeyi 7 ve üstünde `MapWithContentTemplate` ile harita yüzeyine (`ACCESS_SURFACE`, `MAP_TEMPLATES` izinleri) tam boyut çizim yapabilir. Çizim `SurfaceRenderer` ve `Dashboard.drawSurface` içindedir. Bilgi panelinin kapatmadığı alana yerleşir, dar ve uzun alanda dikey düzene geçer.
+- Araç API düzeyi 7'nin altındaysa uygulama aynı bilgileri bölme şablonu ve küçük grafikle gösterir.
 - Bölünmüş ekrandaki küçük kart yalnızca navigasyon ve medya uygulamalarına açıktır. Bu uygulama orada gösterilemez.
 - Başlık ve satır sayısı sabit kaldığı sürece dakikalık güncellemeler Android Auto'nun ekran adımı sınırına sayılmaz.
 
