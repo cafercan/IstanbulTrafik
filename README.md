@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/cafercan/IstanbulTrafik/releases/latest"><b>⬇ APK'yı indir (son sürüm)</b></a>
+  <a href="https://github.com/cafercan/IstanbulTrafik/releases/latest"><b>⬇ APK (telefon ve emülatör için)</b></a> · <a href="#araçta-kullanmak-google-play-dahili-test"><b>Araçta kullanmak için kurulum</b></a>
 </p>
 
 ## Özellikler
@@ -105,11 +105,23 @@ Xiaomi (HyperOS, Android 16) üzerinde ölçülmüştür:
 
 ## Kurulum
 
-### Hazır APK
+> **Önemli:** Android Auto, Car App Library ile yazılmış uygulamaları gerçek araçta **yalnızca Google Play'den kurulmuşlarsa** gösterir. Android Auto geliştirici ayarlarındaki "Bilinmeyen kaynaklar" bu tür uygulamaları kapsamaz ([Google'ın belgesi](https://developer.android.com/training/cars/testing)). APK'yı elle (dosyadan ya da `adb` ile) kurarsanız uygulama telefonda ve masaüstü emülatöründe çalışır, ama **araç ekranında simgesi çıkmaz**.
 
-[Releases](https://github.com/cafercan/IstanbulTrafik/releases/latest) sayfasından `IstanbulTrafik-vX.Y.Z.apk` dosyasını indirip telefona kurun. Telefon, bilinmeyen kaynaklardan yükleme için bir kez izin isteyebilir. Ardından aşağıdaki [Android Auto'da görünür yapmak](#android-autoda-görünür-yapmak) adımlarını uygulayın.
+### Araçta kullanmak: Google Play dahili test
 
-APK, Android SDK'nın hata ayıklama anahtarıyla imzalıdır. Kişisel kullanım için uygundur, Play Store'da yayınlanmamıştır. Kaynaktan derlediğiniz sürümle üzerine kurulabilir.
+Uygulama Play Store'da herkese açık değildir. Kendi aracınızda kullanmak için uygulamayı kendi Play geliştirici hesabınıza yükleyin:
+
+1. [Play Console](https://play.google.com/console)'da yeni uygulama oluşturun (paket adı `com.cafercan.istanbultrafik` ya da `app/build.gradle`'da değiştirdiğiniz ad).
+2. Bir yükleme anahtarı oluşturun ve `~/.config/istanbultrafik/keystore.properties` dosyasını yazın (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Dosya varsa release derlemesi onunla imzalanır. Anahtarı yedekleyin, repoya koymayın.
+3. App Bundle'ı derleyin: `gradle bundleRelease`. Çıktı: `~/.cache/istanbultrafik/app/outputs/bundle/release/app-release.aab`.
+4. **Test et ve yayınla → Dahili test**: test kullanıcıları listesine kendi Gmail adresinizi ekleyin, yeni sürüm oluşturup `.aab`'yi yükleyin, kaydedip yayınlayın. Dahili test inceleme beklemez.
+5. Test kullanıcıları sekmesindeki katılım bağlantısını açıp daveti kabul edin, uygulamayı telefonda Play Store'dan kurun. Yeni uygulamalarda Play sayfasının görünmesi bir saat kadar sürebilir.
+
+Güncellemeler için `versionCode`'u artırın, yeni `.aab`'yi aynı kanala yükleyin. Play'den kurulan sürümün üzerine `adb` ile kurulum yapmayın: imza farklı olduğu için kurulmaz, kaldırıp elle kurarsanız araçta yine görünmez.
+
+### Hazır APK (yalnızca telefon ve emülatör)
+
+[Releases](https://github.com/cafercan/IstanbulTrafik/releases/latest) sayfasındaki APK, telefon uygulamasını denemek ve Android Auto masaüstü emülatöründe (DHU) test etmek içindir. Android SDK'nın hata ayıklama anahtarıyla imzalıdır. Yukarıdaki nedenle araç ekranında görünmez.
 
 ### Kaynaktan derleme
 
@@ -118,27 +130,25 @@ APK, Android SDK'nın hata ayıklama anahtarıyla imzalıdır. Kişisel kullanı
 - Android 10+ (minSdk 29) telefon ve Android Auto
 - Derlemek için: JDK 17+, Android SDK (compileSdk 36), Gradle 9.7
 
-#### Derleme ve yükleme
+#### Derleme
 
 ```bash
 git clone https://github.com/cafercan/IstanbulTrafik.git
 cd IstanbulTrafik
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-bash build.sh release      # APK'yı derler ve USB ile bağlı telefona yükler
+bash build.sh release      # APK'yı derler ve USB ile bağlı telefona yükler (emülatör testi için)
 ```
 
-`build.sh`, Gradle'ı `~/.gradle/wrapper/dists` altındaki 9.7.1 dağıtımından çalıştırır ve derleme çıktısını `~/.cache/istanbultrafik` altına yazar. Kendi Gradle kurulumunuzla `gradle assembleRelease` de olur.
+`build.sh`, Gradle'ı `~/.gradle/wrapper/dists` altındaki 9.7.1 dağıtımından çalıştırır ve derleme çıktısını `~/.cache/istanbultrafik` altına yazar. Kendi Gradle kurulumunuzla `gradle assembleRelease` / `gradle bundleRelease` de olur.
 
-### Android Auto'da görünür yapmak
+### Emülatörde (DHU) görünür yapmak
 
-Play Store dışından yüklenen uygulamalar Android Auto'da ancak geliştirici modunda görünür. Bu ayarı bir kez yapmak yeterli:
+Elle kurulan sürümün masaüstü emülatöründe görünmesi için Android Auto'da geliştirici modu ve "Bilinmeyen kaynaklar" gerekir:
 
 1. Telefonda **Ayarlar → Android Auto**'yu açın.
 2. En alttaki **Sürüm** satırına 10 kez dokunun ve onay penceresini kabul edin.
 3. Sağ üstteki **⋮** menüsünden **Geliştirici ayarları**'nı açın.
 4. **Bilinmeyen kaynaklar** kutusunu işaretleyin.
-
-Uygulama, araç ekranındaki uygulama listesinde **İstanbul Trafik** adıyla görünür.
 
 ### Xiaomi / HyperOS notu
 
