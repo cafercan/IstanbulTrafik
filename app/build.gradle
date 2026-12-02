@@ -15,10 +15,27 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
+    // Play upload key, kept outside the repo. Without it, release builds fall back to
+    // the debug key (fine for the DHU and for sideloading, not accepted by Google Play).
+    def keyProps = new Properties()
+    def keyFile = new File(System.getProperty('user.home'), '.config/istanbultrafik/keystore.properties')
+    if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            upload {
+                storeFile file(keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig keyFile.exists() ? signingConfigs.upload : signingConfigs.debug
         }
     }
 
