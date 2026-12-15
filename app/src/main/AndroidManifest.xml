@@ -37,6 +37,9 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".DaysActivity"
+            android:exported="false" />
+        <activity
             android:name=".ChartActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

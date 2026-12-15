@@ -1,6 +1,7 @@
 package com.cafercan.istanbultrafik
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -44,6 +45,19 @@ class MainActivity : Activity() {
             val d0 = startOfDay(System.currentTimeMillis())
             ChartActivity.open(this, d0, d0 + DAY, "Bugün")
         }
+        val dp = resources.displayMetrics.density
+        val daysButton = TextView(this).apply {
+            text = "Son $DAYS_SHOWN gün  ›"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, (14 * dp).toInt(), 0, (14 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12 * dp
+                setColor(0xFF2A2A2A.toInt())
+            }
+            setOnClickListener { startActivity(Intent(this@MainActivity, DaysActivity::class.java)) }
+        }
         status = TextView(this).apply {
             setTextColor(Color.GRAY)
             textSize = 12f
@@ -57,6 +71,10 @@ class MainActivity : Activity() {
             addView(forecast)
             addView(stats)
             addView(dayImage)
+            addView(daysButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), 0)
+            })
             addView(status)
         }
         setContentView(ScrollView(this).apply {

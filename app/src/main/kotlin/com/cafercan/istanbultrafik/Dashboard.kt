@@ -43,9 +43,9 @@ object Dashboard {
         val r = s.current
         val now = nowOf(s)
         side(c, RectF(0f, 0f, w / 2f, topH), "ANADOLU", r?.anadolu,
-            r?.let { trend(s.anadoluSeries(), now, it.anadolu) }, ANADOLU_COLOR)
+            r?.let { trend(s.anadoluSeries, now, it.anadolu) }, ANADOLU_COLOR)
         side(c, RectF(w / 2f, 0f, w.toFloat(), topH), "AVRUPA", r?.avrupa,
-            r?.let { trend(s.avrupaSeries(), now, it.avrupa) }, AVRUPA_COLOR)
+            r?.let { trend(s.avrupaSeries, now, it.avrupa) }, AVRUPA_COLOR)
         val div = Paint().apply { color = 0xFF333333.toInt(); strokeWidth = 3f }
         c.drawLine(w / 2f, 30f, w / 2f, topH - 30f, div)
         chart(c, RectF(0f, topH, w.toFloat(), h.toFloat()), s, now - 4 * HOUR, now + FORECAST_HOURS * HOUR,
@@ -135,8 +135,8 @@ object Dashboard {
         data class Cell(val label: String, val v: Int?, val sub: String, val color: Int = Color.WHITE)
         val cells = when (mode) {
             SurfaceMode.NOW -> listOf(
-                Cell("ANADOLU", r?.anadolu, r?.let { short(it.anadolu, trend(s.anadoluSeries(), now, it.anadolu)) } ?: "", ANADOLU_COLOR),
-                Cell("AVRUPA", r?.avrupa, r?.let { short(it.avrupa, trend(s.avrupaSeries(), now, it.avrupa)) } ?: "", AVRUPA_COLOR),
+                Cell("ANADOLU", r?.anadolu, r?.let { short(it.anadolu, trend(s.anadoluSeries, now, it.anadolu)) } ?: "", ANADOLU_COLOR),
+                Cell("AVRUPA", r?.avrupa, r?.let { short(it.avrupa, trend(s.avrupaSeries, now, it.avrupa)) } ?: "", AVRUPA_COLOR),
             )
             SurfaceMode.FORECAST -> listOf(30, 60, 120).mapNotNull { m -> r?.let { ins?.forecastAt(it.at + m * MINUTE) } }
                 .map { Cell(hhmm(it.t), it.total, "A%${it.anadolu} Av%${it.avrupa}") }
@@ -260,8 +260,17 @@ object Dashboard {
 
     private val LEGEND = listOf("Anadolu" to ANADOLU_COLOR, "Avrupa" to AVRUPA_COLOR, "Genel" to TOTAL_COLOR, "Normal" to NORMAL_COLOR)
 
-    private fun chart(c: Canvas, box: RectF, s: TrafficState, start: Long, end: Long, st: Style, title: String?) {
-        val legendRows = legend(c, box, st.legendFont, title)
+    /** One day 00:00–24:00 for the 15-day page; series keys only when [keys]. */
+    fun drawDay(c: Canvas, box: RectF, s: TrafficState, day0: Long, font: Float, title: String, keys: Boolean) {
+        c.drawColor(BG)
+        chart(c, box, s, day0, day0 + DAY, Style(font, font, font * 0.2f, 3, 1,
+            RectF(font * 2.6f, 0f, font, font * 2f)), title, keys)
+    }
+
+    private fun chart(
+        c: Canvas, box: RectF, s: TrafficState, start: Long, end: Long, st: Style, title: String?, keys: Boolean = true,
+    ) {
+        val legendRows = legend(c, box, st.legendFont, title, keys)
         val padTop = maxOf(st.pad.top, st.legendFont * (1.3f * legendRows + 1.1f))
         val area = RectF(box.left + st.pad.left, box.top + padTop, box.right - st.pad.right, box.bottom - st.pad.bottom)
         if (area.width() < 20 || area.height() < 20) return
@@ -302,10 +311,12 @@ object Dashboard {
         c.save()
         c.clipRect(area)
         val ins = s.insights
-        if (ins != null) line(c, ins.normalSeries, ::x, ::y, NORMAL_COLOR, st.line * 0.5f, dotted = true)
-        line(c, s.totalSeries(), ::x, ::y, TOTAL_COLOR, st.line * 0.6f)
-        line(c, s.anadoluSeries(), ::x, ::y, ANADOLU_COLOR, st.line)
-        line(c, s.avrupaSeries(), ::x, ::y, AVRUPA_COLOR, st.line)
+        // Only the points in view (plus a margin so lines run to the edges): the stored range is weeks long.
+        fun inView(pts: List<Point>) = pts.filter { it.t >= start - HOUR && it.t <= end + HOUR }
+        s.profile?.let { line(c, it.series(start, end), ::x, ::y, NORMAL_COLOR, st.line * 0.5f, dotted = true) }
+        line(c, inView(s.totalSeries), ::x, ::y, TOTAL_COLOR, st.line * 0.6f)
+        line(c, inView(s.anadoluSeries), ::x, ::y, ANADOLU_COLOR, st.line)
+        line(c, inView(s.avrupaSeries), ::x, ::y, AVRUPA_COLOR, st.line)
         val r = s.current
         if (ins != null && r != null && now < end) {
             val f = ins.forecasts
@@ -324,7 +335,7 @@ object Dashboard {
     }
 
     /** Title and series keys, wrapped to the box width. Returns the number of rows used. */
-    private fun legend(c: Canvas, box: RectF, font: Float, title: String?): Int {
+    private fun legend(c: Canvas, box: RectF, font: Float, title: String?, keys: Boolean = true): Int {
         val lg = text(font, Color.WHITE).apply { textAlign = Paint.Align.LEFT }
         val sw = font * 1.1f
         val left = box.left + 16f
@@ -337,7 +348,7 @@ object Dashboard {
             lg.textSize = font
             lx += minOf(lg.measureText(title), right - left) + font * 1.2f
         }
-        for ((label, col) in LEGEND) {
+        for ((label, col) in if (keys) LEGEND else emptyList()) {
             val itemW = sw + 10f + lg.measureText(label)
             if (lx > left && lx + itemW > right) {
                 row++; lx = left

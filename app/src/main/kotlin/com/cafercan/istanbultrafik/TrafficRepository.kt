@@ -29,10 +29,18 @@ data class TrafficState(
     val insights: Insights? = null,
     val error: String? = null,
     val checkedAt: Long = 0,
+    /** City-wide index for the last 8 weeks, 15-minute steps (cached, refreshed every 6 h). */
+    val long: List<Point> = emptyList(),
+    val profile: Profile? = null,
 ) {
-    fun anadoluSeries() = samples.map { Point(it.at, it.anadolu) }
-    fun avrupaSeries() = samples.map { Point(it.at, it.avrupa) }
-    fun totalSeries() = (history + samples.map { Point(it.at, it.total) }).sortedBy { it.t }
+    val anadoluSeries: List<Point> by lazy { samples.map { Point(it.at, it.anadolu) } }
+    val avrupaSeries: List<Point> by lazy { samples.map { Point(it.at, it.avrupa) } }
+
+    /** City index over the whole stored range: 8-week history, then the finer 24-hour one, then our samples. */
+    val totalSeries: List<Point> by lazy {
+        val firstRecent = history.firstOrNull()?.t ?: Long.MAX_VALUE
+        (long.filter { it.t < firstRecent } + history + samples.map { Point(it.at, it.total) }).sortedBy { it.t }
+    }
 }
 
 enum class Level(val label: String, val color: Int, val floor: Int) {
@@ -74,8 +82,8 @@ object TrafficRepository {
     private const val HISTORY_URL = "$BASE/TrafficIndexHistory/1/5M"
     private const val PROFILE_DAYS = 56
     private const val LONG_URL = "$BASE/TrafficIndexHistory/$PROFILE_DAYS/15M"
-    // Side samples older than two weeks are dropped (the file stays around 100 KB).
-    private const val KEEP_SAMPLES = 14 * DAY
+    // Side samples older than the 15-day chart page are dropped (the file stays around 110 KB).
+    private const val KEEP_SAMPLES = 15 * DAY
     private const val TAG = "IstanbulTrafik"
     val IST: ZoneId = ZoneId.of("Europe/Istanbul")
 
@@ -160,7 +168,7 @@ object TrafficRepository {
         }
         if (now - longFetchedAt > 6 * HOUR) {
             if (profile == null && early != null) {
-                early(TrafficState(current, history, samples.toList(), null, error, now))
+                early(TrafficState(current, history, samples.toList(), null, error, now, longHistory))
             }
             try {
                 longHistory = parseHistory(get(LONG_URL)); longFetchedAt = now
@@ -174,7 +182,7 @@ object TrafficRepository {
         val insights = current?.let { c ->
             profile?.let { analyze(c, it, longHistory, history, samples) }
         }
-        val s = TrafficState(current, history, samples.toList(), insights, error, now)
+        val s = TrafficState(current, history, samples.toList(), insights, error, now, longHistory, profile)
         state = s
         return s
     }

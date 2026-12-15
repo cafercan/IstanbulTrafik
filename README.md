@@ -36,6 +36,7 @@ Aynı bilgiler tek kaydırılabilir sayfada, yazı yerine görsel kartlarla:
 - **Tahmin tablosu:** 30 dk / 1 saat / 2 saat × Genel / Anadolu / Avrupa, her hücre seviye renginde. Altında renkli çıkış önerisi.
 - **Bu saatte karşılaştırma:** Bugün, Normal, Dün ve Geçen hafta aynı ölçekte çubuklarla, bugünle farklarıyla. Bugünün zirvesi kartı.
 - 24 saatlik günlük grafik. Saat çizgileri saatte bir.
+- **Son 15 gün:** ana sayfanın altındaki düğmeyle açılan ekranda her gün için ayrı bir 24 saatlik grafik, en yeni gün üstte. Her grafikte o günün zirvesi ve o haftanın gününe ait normal çizgisi görünür. Genel endeks İBB'nin 8 haftalık geçmişinden geldiği için kurulumdan önceki günler de dolu olur. Bir güne dokununca yakınlaştırılabilir tam ekran grafik açılır.
 - **Yakınlaştırılabilir grafik:** grafiğe dokununca tam ekran, yatay açılır; sağ üstteki ✕ ile kapanır. İki parmakla zaman ekseni yakınlaşır (15 dakikalık etiketlere kadar), tek parmakla kaydırılır, çift dokunuşla başa döner. Grafik her harekette yeniden çizildiği için yazılar keskin kalır.
 
 ## Ekran görüntüleri
@@ -55,6 +56,10 @@ Görüntüler Android Auto masaüstü emülatöründen (1280×720) alındı.
 |:---:|:---:|
 | <img src="docs/screenshots/phone-now.png" width="360" alt="Telefon: anlık durum ve tahmin tablosu"> | <img src="docs/screenshots/phone-day.png" width="360" alt="Telefon: karşılaştırma çubukları ve günlük grafik"> |
 
+**Son 15 gün** (her gün ayrı grafik, en yeni üstte):
+
+<img src="docs/screenshots/phone-days.png" width="360" alt="Telefon: son 15 günün günlük grafikleri">
+
 **Yakınlaştırılmış grafik** (iki parmakla, yatay ekran; sağ üstteki ✕ ya da geri tuşu ile kapanır):
 
 <img src="docs/screenshots/phone-zoom.png" alt="Telefon: yakınlaştırılmış tam ekran grafik">
@@ -73,7 +78,7 @@ Grafikte düz çizgiler ölçülen değerler, kesikli çizgiler tahmin, noktalı
 | `TrafficIndexHistory/1/5M` | son 24 saat, 5 dakikalık adım, yalnızca genel | 4 dakikada bir |
 | `TrafficIndexHistory/56/15M` | son 8 hafta, 15 dakikalık adım, yalnızca genel | 6 saatte bir, cihazda önbelleklenir |
 
-İBB yaka bazında geçmiş yayınlamıyor. Bu yüzden uygulama yaka değerlerini kendisi kaydeder: ekran açıkken dakikada bir, kapalıyken WorkManager ile 15 dakikada bir. Kayıtlar 14 gün tutulur, sonra silinir. Yaka çizgileri ve eğilimleri bu kayıtlardan gelir, kurulumdan sonraki günlerde dolar.
+İBB yaka bazında geçmiş yayınlamıyor. Bu yüzden uygulama yaka değerlerini kendisi kaydeder: ekran açıkken dakikada bir, kapalıyken WorkManager ile 15 dakikada bir. Kayıtlar 15 gün tutulur, sonra silinir. Yaka çizgileri ve eğilimleri bu kayıtlardan gelir, kurulumdan sonraki günlerde dolar.
 
 > İstek `Accept: application/json` başlığı içermeli, yoksa sunucu XML döndürür.
 
@@ -98,7 +103,7 @@ Xiaomi (HyperOS, Android 16) üzerinde ölçülmüştür:
 |---|---|
 | CPU | ekran açıkken ≈ %0,15 tek çekirdek (120 sn'de 0,18 sn CPU) |
 | RAM | telefon ekranı açıkken ≈ 100 MB PSS; Android Auto'da daha az |
-| Depolama | ≈ 200 KB (8 haftalık profil ≈ 90 KB + 14 günlük yaka kayıtları ≈ 100 KB) |
+| Depolama | ≈ 200 KB (8 haftalık profil ≈ 90 KB + 15 günlük yaka kayıtları ≈ 110 KB) |
 | Flash yazma | kayıt başına tek satır ekleme; dosyanın tamamı günde en fazla bir kez yeniden yazılır |
 | Ağ | ekran açıkken ≈ 0,3 MB/saat; arka planda ≈ 0,1 MB/gün; 8 haftalık geçmiş 6 saatte bir ≈ 330 KB |
 | Pil | ekran kapalıyken yalnızca 15 dakikada bir kısa bir ağ isteği (WorkManager, ağ varsa) |

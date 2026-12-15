@@ -42,6 +42,11 @@ class Profile(history: List<Point>) {
         val f = (t - t0).toDouble() / SLOT
         return (a + (b - a) * f).roundToInt()
     }
+
+    /** Typical curve every 15 minutes across [start, end], one slot beyond each edge. */
+    fun series(start: Long, end: Long): List<Point> =
+        generateSequence(start - Math.floorMod(start, SLOT)) { it + SLOT }.takeWhile { it <= end + SLOT }
+            .mapNotNull { t -> normal(t)?.let { Point(t, it) } }.toList()
 }
 
 data class Forecast(val t: Long, val total: Int, val anadolu: Int, val avrupa: Int)
@@ -57,8 +62,6 @@ data class Insights(
     val peakToday: Point?,
     /** Every 15 minutes for the next [FORECAST_HOURS] hours. */
     val forecasts: List<Forecast>,
-    /** Typical city index every 15 minutes, covering today and ±12 h around now. */
-    val normalSeries: List<Point>,
     val advice: Advice,
     val weeks: Int,
 ) {
@@ -96,17 +99,12 @@ fun analyze(
     val all = (long + recent).sortedBy { it.t }
     val day0 = startOfDay(now.at)
     val today = (recent + samples.map { Point(it.at, it.total) }).filter { it.t >= day0 }
-    val from = minOf(day0, now.at - 12 * HOUR) / SLOT * SLOT
-    val to = maxOf(day0 + DAY, now.at + 12 * HOUR)
-    val normalSeries = generateSequence(from) { it + SLOT }.takeWhile { it <= to }
-        .mapNotNull { t -> profile.normal(t)?.let { Point(t, it) } }.toList()
     return Insights(
         normalNow = normalNow,
         yesterday = nearest(all, now.at - DAY, 10 * MINUTE),
         lastWeek = nearest(all, now.at - 7 * DAY, 10 * MINUTE),
         peakToday = today.maxByOrNull { it.v },
         forecasts = forecasts,
-        normalSeries = normalSeries,
         advice = advise(now, forecasts),
         weeks = profile.weeks,
     )
